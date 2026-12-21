@@ -39,13 +39,11 @@ Nuxt 会在 Nitro 生成静态资源清单前保留旧版本的哈希资源，�
 
 ## 真实 API 接入
 
-维护者确认远端入口已开通并为你签发访问证书后，将 `.env.example` 复制为 `.env`。将个人证书和私钥放在 `.hsd-dev/staging/client.pem` 与 `.hsd-dev/staging/client-key.pem`，生产授权使用 `.hsd-dev/production/` 下的同名文件。私钥由本人保管。
+将 `.env.example` 复制为 `.env`，保留一行 `HSD_API_URL=https://localhost:3443`。把个人 SSH 公钥交给维护者，配置维护者提供的 `hsd-test` 别名和已核验的服务器主机指纹。执行 `pnpm dev` 后打开 `https://localhost:3443`，用分配的测试账号登录。启动器会自动连接共享测试 API 和上传服务。
 
-可运行 `pwsh -File scripts/hsd-dev/Request-ClientCertificate.ps1 -Environment staging -DeveloperId your-name` 在本机生成证书申请。将输出的 `client.csr.pem` 提交给维护者，把签发结果保存为原目录中的 `client.pem`。
+Windows 首次启动会引导生成并信任本机 HTTPS 证书。macOS 或 Linux 可使用已受信的本机开发证书，分别放在 `.hsd-dev/localhost.pem` 和 `.hsd-dev/localhost-key.pem`，证书须覆盖 localhost 和 127.0.0.1。
 
-只保留一行 `HSD_API_URL`。共享测试采用 `https://api-test.huawei-hsd.com`，获准访问现网数据时切到 `https://api-prod.huawei-hsd.com`。改完运行 `pnpm dev`。测试页面位于 `https://localhost:3443`，生产页面位于 `https://127.0.0.1:3543`。看到浏览器证书信任提示时，核对本机生成的开发证书并按系统流程确认。macOS 或 Linux 可用系统信任的本机开发证书，将证书和私钥分别放在 `.hsd-dev/localhost.pem` 和 `.hsd-dev/localhost-key.pem`，证书须覆盖 localhost 和 127.0.0.1。
-
-生产入口仅提供审核过的读取与会话接口。常规开发联调使用共享测试。看到证书缺失、入口无法解析或授权失败时，核对维护者给出的开通状态与证书目录。
+生产只读入口开通并授权后，配置独立的 `hsd-prod-readonly` SSH 别名，并将个人客户端证书、私钥和服务器 CA 公共证书分别放到 `.hsd-dev/production/client.pem`、`.hsd-dev/production/client-key.pem` 和 `.hsd-dev/production/server-ca.pem`。然后只将 `HSD_API_URL` 改为 `https://127.0.0.1:3543`，重启 `pnpm dev`。生产阶段仅提供审核过的读取与会话接口。生产入口开通状态由维护者确认。
 
 独立本地后端和原受限 SSH 接入仍可使用原生 Nuxt 启动命令。将 API 根地址设置为 `NUXT_PUBLIC_API_BASE`。
 

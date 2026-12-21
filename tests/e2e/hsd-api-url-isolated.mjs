@@ -63,7 +63,8 @@ try {
   await mkdir(output, { recursive: true });
   const page = await browser.newPage();
   for (const [step, env, upstreamPort] of [['a', 'test', testPort], ['b', 'prod', prodPort], ['c', 'test', testPort]]) {
-    const target = selectTarget(`HSD_API_URL=https://api-${env}.huawei-hsd.com`, {});
+    const selected = env === 'test' ? 'https://localhost:3443' : 'https://127.0.0.1:3543';
+    const target = selectTarget(`HSD_API_URL=${selected}`, {});
     const isolatedOrigin = `https://127.0.0.1:${upstreamPort}`;
     const read = async (path) => new Promise((done, fail) => {
       const request = https.get(isolatedOrigin + path, { ca: tls.cert }, (response) => {

@@ -1,4 +1,3 @@
-import https from 'node:https';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID, X509Certificate } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -6,33 +5,11 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { createGateway } from './gateway.mjs';
 import { selectTarget, verifyTarget } from './targets.mjs';
+import { requestJson, requireFreePort, startTunnel } from './tunnel.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const local = (relative) => fileURLToPath(new URL(relative, new URL('../../', import.meta.url)));
 const workspace = '.hsd-dev';
-
-function remoteRequest(target, identity, path) {
-  return new Promise((resolve, reject) => {
-    const request = https.get(new URL(path, target.origin), { ...identity, agent: false, timeout: 6000 }, (response) => {
-      if (response.statusCode !== 200) {
-        response.resume();
-        return reject(new Error(`入口检查失败（HTTP ${response.statusCode}）。请核对个人证书与环境授权。`));
-      }
-      let body = '';
-      response.setEncoding('utf8');
-      response.on('error', reject);
-      response.on('data', (chunk) => {
-        body += chunk;
-        if (body.length > 16384) request.destroy(new Error('环境检查响应过大'));
-      });
-      response.on('end', () => {
-        try { resolve(JSON.parse(body)); } catch { reject(new Error('入口未返回有效的环境检查数据')); }
-      });
-    });
-    request.on('timeout', () => request.destroy(new Error('入口检查超时')));
-    request.on('error', reject);
-  });
-}
 
 async function localTls() {
   const certPath = local(`${workspace}/localhost.pem`);
@@ -57,9 +34,10 @@ async function clientIdentity(environment) {
     return {
       cert: await readFile(local(`${directory}/client.pem`)),
       key: await readFile(local(`${directory}/client-key.pem`)),
+      ca: await readFile(local(`${directory}/server-ca.pem`)),
     };
   } catch (error) {
-    if (error.code === 'ENOENT') throw new Error(`缺少个人访问证书。请按交接指引配置 ${directory}`);
+    if (error.code === 'ENOENT') throw new Error(`生产只读入口需要生产授权及专用证书。请按交接指引配置 ${directory}`);
     throw error;
   }
 }
@@ -90,47 +68,60 @@ async function main() {
     throw error;
   });
   const target = selectTarget(contents, process.env);
-  const identity = await clientIdentity(target.environment);
-  const status = await verifyTarget((path) => remoteRequest(target, identity, path), target);
+  const identity = target.environment === 'production' ? await clientIdentity(target.environment) : undefined;
   const tls = await localTls();
+  const upstream = `${target.protocol}://127.0.0.1:${target.tunnelPort}`;
   const instance = randomUUID();
   const webPort = 3300;
+  await requireFreePort(webPort);
   const gateway = createGateway({
     publicOrigin: target.publicOrigin,
     webTarget: `http://127.0.0.1:${webPort}`,
-    apiTarget: target.origin,
-    approvedOrigin: target.origin,
+    apiTarget: upstream,
+    approvedOrigin: upstream,
     clientIdentity: identity,
     instance,
-    ...(target.storageOrigin ? { storage: { enabled: true, publicOrigin: target.storageOrigin, target: target.origin } } : {}),
+    ...(target.storageOrigin ? { storage: { enabled: true, publicOrigin: target.storageOrigin, target: upstream } } : {}),
   }, tls);
-  await gateway.listen();
-
-  const child = spawn(process.execPath, [
-    local('node_modules/nuxt/bin/nuxt.mjs'), 'dev', '--host', '127.0.0.1', '--port', String(webPort),
-  ], {
-    cwd: root, stdio: 'inherit', env: {
-      ...process.env,
-      NODE_EXTRA_CA_CERTS: tls.certPath,
-      NUXT_PUBLIC_API_BASE: target.publicOrigin,
-      HSD_MANAGED_DEV: JSON.stringify({ ...status, instance, storageOrigin: target.storageOrigin ?? '' }),
-    },
-  });
-  const stop = () => {
-    child.kill();
-    return gateway.close();
+  const tunnel = await startTunnel(target, () => verifyTarget((path) => requestJson(upstream, path, identity), target));
+  let child;
+  let shuttingDown = false;
+  const stop = async () => {
+    shuttingDown = true;
+    child?.kill();
+    await Promise.all([gateway.close(), tunnel.stop()]);
   };
-  process.once('SIGINT', stop);
-  process.once('SIGTERM', stop);
-  console.info(`[HSD] ${status.environment} · ${status.access} · ${status.version} · ${target.publicOrigin}`);
-  void openPageWhenReady(child, webPort, target.publicOrigin);
+  const onSignal = () => { void stop(); };
+  process.once('SIGINT', onSignal);
+  process.once('SIGTERM', onSignal);
   try {
-    process.exitCode = (await new Promise((resolve, reject) => {
+    await gateway.listen();
+    if (shuttingDown) return;
+    child = spawn(process.execPath, [
+      local('node_modules/nuxt/bin/nuxt.mjs'), 'dev', '--host', '127.0.0.1', '--port', String(webPort),
+    ], {
+      cwd: root, stdio: 'inherit', env: {
+        ...process.env,
+        NODE_EXTRA_CA_CERTS: tls.certPath,
+        NUXT_PUBLIC_API_BASE: target.publicOrigin,
+        HSD_MANAGED_DEV: JSON.stringify({ ...tunnel.status, instance, storageOrigin: target.storageOrigin ?? '' }),
+      },
+    });
+    console.info(`[HSD] ${tunnel.status.environment} · ${tunnel.status.access} · ${tunnel.status.version} · ${target.publicOrigin}`);
+    void openPageWhenReady(child, webPort, target.publicOrigin);
+    const childExit = new Promise((resolve, reject) => {
       child.once('exit', resolve);
       child.once('error', reject);
-    })) ?? 0;
+    });
+    const tunnelExit = tunnel.closed.then(() => {
+      if (!shuttingDown) throw new Error('SSH 通道已断开。请重启 pnpm dev，检查网络或个人 SSH 权限');
+    });
+    const code = await Promise.race([childExit, tunnelExit]);
+    process.exitCode = shuttingDown ? 0 : code ?? 0;
   } finally {
-    await gateway.close();
+    await stop();
+    process.off('SIGINT', onSignal);
+    process.off('SIGTERM', onSignal);
   }
 }
 

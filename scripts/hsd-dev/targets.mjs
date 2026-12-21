@@ -1,8 +1,14 @@
 import { parseEnv } from 'node:util';
 
 export const targets = Object.freeze({
-  'https://api-test.huawei-hsd.com': Object.freeze({ environment: 'staging', publicOrigin: 'https://localhost:3443', storageOrigin: 'https://localhost:3444' }),
-  'https://api-prod.huawei-hsd.com': Object.freeze({ environment: 'production', publicOrigin: 'https://127.0.0.1:3543' }),
+  'https://localhost:3443': Object.freeze({
+    environment: 'staging', publicOrigin: 'https://localhost:3443', storageOrigin: 'https://localhost:3444',
+    sshAlias: 'hsd-test', tunnelPort: 23101, remotePort: 23101, protocol: 'http',
+  }),
+  'https://127.0.0.1:3543': Object.freeze({
+    environment: 'production', publicOrigin: 'https://127.0.0.1:3543',
+    sshAlias: 'hsd-prod-readonly', tunnelPort: 23102, remotePort: 23102, protocol: 'https',
+  }),
 });
 
 export function selectTarget(contents, env, approvedTargets = targets) {
@@ -31,9 +37,13 @@ export async function verifyTarget(request, target) {
       typeof status.version !== 'string' || !/^[a-zA-Z0-9._-]{1,80}$/.test(status.version)) {
     throw new Error('入口返回的环境、版本或权限与当前配置不匹配');
   }
+  await verifyReadiness(request);
+  return status;
+}
+
+export async function verifyReadiness(request) {
   const readiness = await request('/api/v1/health/ready');
   if (readiness.status !== 'ready' || readiness.database !== 'up') {
     throw new Error('目标 API 未确认数据库就绪');
   }
-  return status;
 }
