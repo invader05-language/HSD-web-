@@ -7,7 +7,8 @@
     "node": ">=22.19.0 <23"
   },
   "scripts": {
-    "dev": "nuxt dev",
+    "dev": "node scripts/hsd-dev/start.mjs",
+    "dev:nuxt": "nuxt dev",
     "build": "nuxt build",
     "verify:build-assets": "node scripts/verify-client-build-assets.mjs",
     "verify:production-web-api-base": "node scripts/verify-production-web-api-base.mjs",

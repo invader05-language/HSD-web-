@@ -35,3 +35,4 @@ Thumbs.db
 
 # Local development server logs
 dev-*.log
+.hsd-dev/

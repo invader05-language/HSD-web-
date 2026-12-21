@@ -8,6 +8,9 @@ const browserApiRuntimeConfig = resolveApiRuntimeConfig({
   useMockApi: process.env.NUXT_PUBLIC_USE_MOCK_API === "true",
   e2eTestOnly: process.env.HSD_E2E_TEST_ONLY === "true",
 });
+const hsdManagedDev = process.env.HSD_MANAGED_DEV && process.argv.includes('dev')
+  ? JSON.parse(process.env.HSD_MANAGED_DEV) as { environment: string; version: string; access: string; instance: string; storageOrigin: string }
+  : { environment: '', version: '', access: '', instance: '', storageOrigin: '' };
 
 export default defineNuxtConfig({
   compatibilityDate: "2026-07-28",
@@ -22,6 +25,7 @@ export default defineNuxtConfig({
   runtimeConfig: {
     public: {
       apiBase: browserApiRuntimeConfig.apiBase,
+      hsdManagedDev,
       useMockApi: browserApiRuntimeConfig.useMockApi,
     }
   },
