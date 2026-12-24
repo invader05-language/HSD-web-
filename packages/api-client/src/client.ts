@@ -273,7 +273,7 @@ export interface HsdApiClient {
     update(id: string, payload: UpdateGalleryDto): Promise<ApiResponseFor<"PATCH /api/v1/admin/galleries/{id}">>;
     publish(id: string, payload: GalleryCommandDto): Promise<ApiResponseFor<"POST /api/v1/admin/galleries/{id}/publish">>;
     offline(id: string, payload: GalleryOfflineDto): Promise<ApiResponseFor<"POST /api/v1/admin/galleries/{id}/offline">>;
-    listPublic(): Promise<ApiResponseFor<"GET /api/v1/public/galleries">>;
+    listPublic(query?: { page?: number; pageSize?: number; category?: string }): Promise<ApiResponseFor<"GET /api/v1/public/galleries">>;
     public(slug: string): Promise<ApiResponseFor<"GET /api/v1/public/galleries/{slug}">>;
   };
   resources: {
@@ -508,7 +508,12 @@ export function createHsdApiClient(transport: ApiTransport): HsdApiClient {
       update: (id, payload) => requestGenerated(transport, "PATCH /api/v1/admin/galleries/{id}", payload, `/api/v1/admin/galleries/${encodeURIComponent(id)}`),
       publish: (id, payload) => requestGenerated(transport, "POST /api/v1/admin/galleries/{id}/publish", payload, `/api/v1/admin/galleries/${encodeURIComponent(id)}/publish`),
       offline: (id, payload) => requestGenerated(transport, "POST /api/v1/admin/galleries/{id}/offline", payload, `/api/v1/admin/galleries/${encodeURIComponent(id)}/offline`),
-      listPublic: () => requestGenerated(transport, "GET /api/v1/public/galleries"),
+      listPublic: (query) => {
+        if (!query) return requestGenerated(transport, "GET /api/v1/public/galleries");
+        const params = new URLSearchParams({ page: String(query.page ?? 1), pageSize: String(query.pageSize ?? 12) });
+        if (query.category) params.set("category", query.category);
+        return requestGenerated(transport, "GET /api/v1/public/galleries", undefined, `/api/v1/public/galleries?${params.toString()}`);
+      },
       public: (slug) => requestGenerated(transport, "GET /api/v1/public/galleries/{slug}", undefined, `/api/v1/public/galleries/${encodeURIComponent(slug)}`),
     },
     resources: {

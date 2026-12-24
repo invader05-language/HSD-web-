@@ -1,5 +1,6 @@
 import type { PortalCatalogItem } from "../types/portal-content";
 import type { ContentMediaAttachment } from "../types/content-media";
+import { publicationTime } from "./homepage-flash";
 
 type PublicActivityForHomepage = {
   id: string;
@@ -33,6 +34,7 @@ export function resolveHomepageUpdates(
       summary: activity.summary,
       to: `/activities/${activity.slug}`,
       publishedAt: activityTimestamp(activity),
+      notificationAt: publicationTime(activity.publishedAt),
       eventAt: `${activity.date}T00:00:00.000Z`,
       ...(activity.cover ? { media: activity.cover } : {}),
       eligibleSlots: ["activities"],

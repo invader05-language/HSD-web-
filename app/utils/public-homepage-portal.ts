@@ -2,6 +2,7 @@ import type { PublicPortalResponseDto, PortalResolvedEntryResponseDto } from "..
 import type { ContentMediaAttachment } from "../types/content-media";
 import type { PortalCatalogItem, PortalSlotId } from "../types/portal-content";
 import type { PortalVisualConfig } from "../types/portal-config";
+import { publicationTime } from "./homepage-flash";
 
 export interface PublicHomepageProjection {
   publishedAt: string | null;
@@ -86,6 +87,7 @@ function entryToCatalog(entry: PortalResolvedEntryResponseDto, publishedAt: stri
     summary,
     to,
     publishedAt: typeof content.publishedAt === "string" ? content.publishedAt : publishedAt,
+    notificationAt: publicationTime(content.publishedAt),
     ...(entityType === "activity" ? { eventAt: dateAt(content.date, publishedAt) } : {}),
     ...(media ? { media } : {}),
     eligibleSlots: [slot === "news" ? "news" : slot],

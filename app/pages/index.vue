@@ -16,6 +16,9 @@ import ContentMediaView from "~/components/ContentMediaView.vue";
 import { useActivitiesStore } from "~/stores/activities";
 import { useContentGateway } from "~/composables/useContentGateway";
 import { resolveHomepageUpdates } from "~/utils/homepage-updates";
+import { resolveHomepageFlash } from "~/utils/homepage-flash";
+import { useHomepageRefresh } from "~/composables/useHomepageRefresh";
+import type { PublicPortalResponseDto } from "../../packages/api-client/src";
 import { projectPublicPortal, resolvePublicPortalVisual } from "~/utils/public-homepage-portal";
 import type { PortalConfig } from "~/types/portal-config";
 import { resolveApiMediaUrl } from "~/utils/media-url";
@@ -57,25 +60,35 @@ const homepageMembers = computed<HomepageMemberCard[]>(() => publicMembersGatewa
       summary: member.quote,
       avatarUrl: undefined,
     })));
-if (contentGateway) {
-  await useAsyncData("homepage-public-activities", () => activitiesStore.refreshPublicFromApi(contentGateway));
-}
-const publicPortalData = contentGateway
-  ? await useAsyncData("homepage-public-portal", () => contentGateway.portal.publicConfiguration())
-  : { data: ref(null), error: ref(null) };
+const publicPortalData = ref<PublicPortalResponseDto | null>(null);
+if (contentGateway && !activitiesStore.apiModeActive) activitiesStore.activateApiMode();
+const homepageRefresh = useHomepageRefresh({
+  enabled: Boolean(contentGateway),
+  sources: contentGateway ? {
+    portal: async () => {
+      const response = await contentGateway.portal.publicConfiguration();
+      publicPortalData.value = response;
+    },
+    activities: async () => {
+      const success = await activitiesStore.refreshPublicFromApi(contentGateway);
+      if (!success) throw new Error(activitiesStore.apiError?.message ?? "活动加载失败");
+    },
+  } : {},
+});
+const flashStatusMessage = homepageRefresh.statusMessage;
+const flashCanShowEmpty = homepageRefresh.canShowEmpty;
 const publicStatsData = contentGateway
   ? await useAsyncData("homepage-public-stats", () => contentGateway.homepage.stats())
   : { data: ref(null) };
 const legacyPortal = usePublishedPortal();
 const publicPortal = computed(() => contentGateway
-  ? projectPublicPortal(publicPortalData.data.value ?? { publishedAt: null, entries: [] })
+  ? projectPublicPortal(publicPortalData.value ?? { publishedAt: null, entries: [] })
   : undefined);
 const config = computed<Pick<PortalConfig, "visuals">>(() => contentGateway
   ? { visuals: { home: resolvePublicPortalVisual("home", publicPortal.value?.visuals.home), join: resolvePublicPortalVisual("join", publicPortal.value?.visuals.join) } }
   : legacyPortal.config);
 const homepageSlots = computed(() => contentGateway ? publicPortal.value!.slots : legacyPortal.homepageSlots);
 const warnings = computed(() => contentGateway ? [] : legacyPortal.warnings);
-const flashNews = computed(() => homepageSlots.value.flash);
 const configuredNews = computed(() => homepageSlots.value.news.filter((item) => item.entityType === "article" || item.entityType === "notice"));
 const publishedNews = computed(() => resolveHomepageUpdates(
   configuredNews.value,
@@ -85,8 +98,14 @@ const publishedNews = computed(() => resolveHomepageUpdates(
 const publishedProjects = computed(() => homepageSlots.value.projects);
 const publishedActivities = computed(() => homepageSlots.value.activities);
 const publishedGallery = computed(() => homepageSlots.value.gallery);
+const flashNews = computed(() => resolveHomepageFlash({
+  manualFlash: homepageSlots.value.flash,
+  news: publishedNews.value,
+  activities: publishedActivities.value,
+  gallery: publishedGallery.value,
+}));
 const publishedResources = computed(() => homepageSlots.value.resources);
-const portalLoadError = computed(() => Boolean(contentGateway && publicPortalData.error.value));
+const portalLoadError = computed(() => Boolean(contentGateway && homepageRefresh.sources.portal?.error));
 const emptyProjectionWarnings = computed(() => warnings.value.filter((warning) => warning.code === "empty"));
 /* stale visual derivation retained only as a reference during the merge
 const homeVisualLabel = computed(() => config.value.visuals.home.alt || "官网主视觉素材位");
@@ -234,13 +253,14 @@ watch(
       <div class="flash-band__inner shell">
         <h2 id="flash-heading">HSD 快讯</h2>
         <div v-if="flashNews.length" class="flash-band__items">
-          <NuxtLink v-for="item in flashNews" :key="item.sourceId" :to="item.to">
-            <span class="flash-band__tag">快讯</span>
-            <span>{{ item.title }}</span>
-            <time :datetime="item.publishedAt">{{ item.publishedAt.slice(5, 10).replace('-', '.') }}</time>
+          <NuxtLink v-for="item in flashNews" :key="item.key" :to="item.to" :title="item.title">
+            <span class="flash-band__tag">{{ item.label }}</span>
+            <span class="flash-band__title">{{ item.title }}</span>
+            <time v-if="item.notificationAt" :datetime="item.notificationAt">{{ item.notificationAt.slice(5, 10).replace('-', '.') }}</time>
           </NuxtLink>
         </div>
-        <p v-else class="flash-band__empty" role="status">HSD 快讯 · 暂无新消息</p>
+        <p v-else-if="flashCanShowEmpty" class="flash-band__empty" role="status">HSD 快讯 · 暂无新消息</p>
+        <p v-if="flashStatusMessage" :class="flashNews.length ? 'flash-band__status' : 'flash-band__empty'" role="status">{{ flashStatusMessage }}</p>
       </div>
     </section>
 

@@ -1579,6 +1579,7 @@ export type PasswordRecoveryTargetSummaryDto = {
 };
 
 export type PortalCatalogSnapshotResponseDto = {
+  "publishedAt"?: (string) | null;
   "slug": string;
   "title": string;
   "summary"?: (string) | null;
@@ -1695,6 +1696,7 @@ export type PublicActivityListResponseDto = {
 };
 
 export type PublicActivityResponseDto = {
+  "publishedAt"?: (string) | null;
   "slug": string;
   "title": string;
   "type": string;
@@ -1772,7 +1774,7 @@ export type PublicGalleryMediaResponseDto = {
   "role": "cover" | "detail";
   "title": string;
   "caption": string;
-  "alt": string;
+  "alt"?: string;
   "aspect": "wide" | "landscape" | "portrait";
   "sortOrder": number;
   "url": string;
@@ -1780,6 +1782,7 @@ export type PublicGalleryMediaResponseDto = {
 };
 
 export type PublicGalleryResponseDto = {
+  "publishedAt"?: (string) | null;
   "slug": string;
   "title": string;
   "category": string;
@@ -10986,6 +10989,12 @@ const API_COMPONENT_SCHEMAS = {
   "PublicActivityResponseDto": {
     "type": "object",
     "properties": {
+      "publishedAt": {
+        "type": "string",
+        "format": "date-time",
+        "nullable": true,
+        "description": "最后一次成功公开的时间"
+      },
       "slug": {
         "type": "string"
       },
@@ -11948,7 +11957,6 @@ const API_COMPONENT_SCHEMAS = {
       "role",
       "title",
       "caption",
-      "alt",
       "aspect",
       "sortOrder",
       "url"
@@ -11957,6 +11965,12 @@ const API_COMPONENT_SCHEMAS = {
   "PublicGalleryResponseDto": {
     "type": "object",
     "properties": {
+      "publishedAt": {
+        "type": "string",
+        "format": "date-time",
+        "nullable": true,
+        "description": "最后一次成功公开的时间"
+      },
       "slug": {
         "type": "string"
       },
@@ -14883,6 +14897,12 @@ const API_COMPONENT_SCHEMAS = {
   "PortalCatalogSnapshotResponseDto": {
     "type": "object",
     "properties": {
+      "publishedAt": {
+        "type": "string",
+        "format": "date-time",
+        "nullable": true,
+        "description": "被引用内容最后一次成功公开的时间"
+      },
       "slug": {
         "type": "string"
       },

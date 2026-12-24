@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { useGalleryStore } from "~/stores/gallery";
 import { galleryCategoryLabel } from "~/types/gallery";
-import type { ManagedGalleryAlbum } from "~/types/gallery";
 import { GALLERY_PUBLISHED_SLUGS_COOKIE } from "~/stores/gallery";
 import { GALLERY_ALBUMS } from "~/data/gallery";
 import { useContentGateway } from "~/composables/useContentGateway";
@@ -11,15 +10,20 @@ const galleryStore = useGalleryStore();
 const gateway = useContentGateway();
 const slug = String(route.params.slug);
 const publishedSlugsCookie = useCookie<string[]>(GALLERY_PUBLISHED_SLUGS_COOKIE, { default: () => [] });
+const detailError = ref<typeof galleryStore.apiError>(null);
 if (gateway) {
   galleryStore.activateApiMode(false);
-  const { data: detailData } = await useAsyncData<ManagedGalleryAlbum | undefined>(`public-gallery-${slug}`, () => galleryStore.refreshPublicDetailFromApi(gateway, slug));
-  // Pinia is reset during client hydration; restore the cached SSR async-data result.
-  if (detailData.value?.publishedSnapshot) galleryStore.publicDetails[slug] = detailData.value.publishedSnapshot;
+  const { data: detailData } = await useAsyncData(`public-gallery-${slug}`, async () => {
+    const result = await galleryStore.refreshPublicDetailFromApi(gateway, slug);
+    return { album: result?.publishedSnapshot ?? null, error: galleryStore.apiError };
+  });
+  // Restore both success and failure from the SSR payload after Pinia resets on hydration.
+  detailError.value = detailData.value?.error ?? null;
+  if (detailData.value?.album) galleryStore.publicDetails[slug] = detailData.value.album;
 } else if (import.meta.client) galleryStore.hydrate();
-const album = computed(() => galleryStore.getPublicBySlug(slug));
-if (gateway && import.meta.server && galleryStore.apiError?.status === 404) {
-  throw createError({ statusCode: 404, statusMessage: galleryStore.apiError.message });
+const album = computed(() => detailError.value ? undefined : galleryStore.getPublicBySlug(slug));
+if (gateway && import.meta.server && detailError.value?.status === 404) {
+  throw createError({ statusCode: 404, statusMessage: detailError.value.message });
 }
 if (!gateway && import.meta.server && !album.value && !GALLERY_ALBUMS.some((item) => item.slug === slug) && !publishedSlugsCookie.value.includes(slug)) {
   throw createError({ statusCode: 404, statusMessage: "媒体专题不存在" });
@@ -49,7 +53,7 @@ function openLightbox(index: number) {
   isLightboxOpen.value = true;
 }
 
-useHead(() => ({ title: `${album.value?.title}｜媒体画廊` }));
+useHead(() => ({ title: `${album.value?.title ?? (detailError.value && detailError.value.status !== 404 ? "专题加载失败" : "媒体专题不存在")}｜媒体画廊` }));
 </script>
 
 <template>
@@ -138,8 +142,15 @@ useHead(() => ({ title: `${album.value?.title}｜媒体画廊` }));
   <section v-else class="section section--cool">
     <div class="shell">
       <p v-if="galleryStore.apiLoading" role="status">正在加载画廊…</p>
-      <p v-else-if="galleryStore.apiError && galleryStore.apiError.status !== 404" role="alert">{{ galleryStore.apiError.message }}（{{ galleryStore.apiError.code }}）</p>
+      <div v-else-if="detailError && detailError.status !== 404" role="alert">
+        <EmptyState title="专题加载失败" description="暂时无法加载该专题，请稍后刷新重试。">
+          <template #action>
+            <NuxtLink class="button" to="/gallery">返回媒体画廊</NuxtLink>
+          </template>
+        </EmptyState>
+      </div>
       <EmptyState
+        v-else
         title="媒体专题不存在"
         description="该专题可能尚未发布，或已被下线。"
       >

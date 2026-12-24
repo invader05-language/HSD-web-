@@ -1108,7 +1108,7 @@ a {
 .flash-band__inner {
   display: grid;
   min-height: 74px;
-  grid-template-columns: 130px 1fr;
+  grid-template-columns: 130px minmax(0, 1fr);
   align-items: stretch;
 }
 
@@ -1123,13 +1123,14 @@ a {
 
 .flash-band__items {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  min-width: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .flash-band__items a {
   display: grid;
   min-height: 74px;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
   padding: 12px 18px;
@@ -1139,6 +1140,25 @@ a {
 
 .flash-band__items a:hover {
   background: #2b2826;
+}
+
+.flash-band__items a:focus-visible {
+  outline: 2px solid #ff9da6;
+  outline-offset: -3px;
+}
+
+.flash-band__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flash-band__status {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding-block: 8px;
+  color: #ffcfb1;
+  font-size: 13px;
 }
 
 .flash-band__tag {
@@ -5696,15 +5716,11 @@ label small:not(:empty),
   }
 
   .flash-band__inner {
-    grid-template-columns: 100px 1fr;
+    grid-template-columns: 100px minmax(0, 1fr);
   }
 
   .flash-band__items {
     grid-template-columns: 1fr;
-  }
-
-  .flash-band__items a:not(:first-child) {
-    display: none;
   }
 
   .flash-band__empty {

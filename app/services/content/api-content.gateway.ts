@@ -30,12 +30,7 @@ export function createApiContentGateway(options: ApiContentGatewayOptions) {
       ? readPublicCollection(`/api/v1/public/activities?page=${query.page ?? 1}&pageSize=${query.pageSize ?? 12}`)
       : client.activities.listPublic(),
   };
-  const galleries = {
-    ...client.galleries,
-    listPublic: (query?: { page?: number; pageSize?: number; category?: string }) => query
-      ? readPublicCollection(`/api/v1/public/galleries?page=${query.page ?? 1}&pageSize=${query.pageSize ?? 12}${query.category ? `&category=${encodeURIComponent(query.category)}` : ""}`)
-      : client.galleries.listPublic(),
-  };
+  const galleries = client.galleries;
   const timeline = {
     listPublic: (query?: { page?: number; pageSize?: number; kind?: "activity" | "article" | "notice" }) => client.timeline.listPublic(query),
   };

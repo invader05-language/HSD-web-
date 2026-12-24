@@ -65,6 +65,19 @@ describe("generated browser API client", () => {
     expect(schema.required).not.toContain("thumbnailUrl");
   });
 
+  it("accepts old and new nullable publication dates without requiring a coordinated client deployment", () => {
+    const activity = { slug: "event", title: "Event", type: "workshop", date: "2099-09-01", time: "19:00", location: "Campus", summary: "Summary", content: "Content", agenda: [], registrationEndAt: "2099-08-31T00:00:00Z", cover: {}, available: true, registrationOpen: false };
+    const gallery = { slug: "album", title: "Album", category: "event_documentary", year: "2026", description: "Description", cover: { kind: "image", role: "cover", title: "", caption: "", alt: "", aspect: "wide", sortOrder: 0, url: "/cover" }, available: true };
+    for (const fields of [{}, { publishedAt: null }, { publishedAt: "2026-08-03T08:00:00Z" }]) {
+      expect(isApiResponse("GET /api/v1/public/activities", { items: [{ ...activity, ...fields }] })).toBe(true);
+      expect(isApiResponse("GET /api/v1/public/activities/{slug}", { ...activity, ...fields })).toBe(true);
+      expect(isApiResponse("GET /api/v1/public/galleries", { items: [{ ...gallery, ...fields }] })).toBe(true);
+      expect(isApiResponse("GET /api/v1/public/galleries/{slug}", { ...gallery, ...fields })).toBe(true);
+      expect(isApiResponse("GET /api/v1/public/portal", { publishedAt: null, entries: [{ slot: "gallery", position: 1, content: { slug: "album", title: "Album", ...fields } }] })).toBe(true);
+    }
+    expect(isApiResponse("GET /api/v1/public/activities/{slug}", { ...activity, publishedAt: 42 })).toBe(false);
+  });
+
   it("exposes versioned Resource operations and keeps public variants free of internal identifiers", () => {
     expect(API_V1_PATHS).toMatchObject({
       adminResourceCreate: "/api/v1/admin/resources",

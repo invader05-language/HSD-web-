@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useReleaseUpdate } from "~/composables/useReleaseUpdate";
+
 const { updateAvailable, refreshToCurrentRelease } = useReleaseUpdate();
 </script>
 

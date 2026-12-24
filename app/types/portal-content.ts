@@ -90,6 +90,7 @@ export interface PortalCatalogItem {
   summary: string;
   to: string;
   publishedAt: string;
+  notificationAt?: string | null;
   eventAt?: string;
   media?: ContentMediaAttachment;
   eligibleSlots: PortalSlotId[];
